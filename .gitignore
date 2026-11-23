@@ -1,0 +1,17 @@
+
+# Python virtual environment
+.venv/
+
+# PyCharm settings
+.idea/
+
+# Python temporary files
+__pycache__/
+*.pyc
+
+# Original dataset
+data/*.csv
+
+# Operating  system files
+.DS_Store
+Thumbs.db
