@@ -182,3 +182,92 @@ print(y_test.value_counts())
 
 print("\nPreprocessing pipeline prepared successfully!")
 
+
+
+
+
+
+
+# Stage 4 - Baseline Machine Learning Models
+
+from sklearn.base import clone
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    roc_auc_score,
+    confusion_matrix,
+    classification_report
+)
+
+models = {
+    "KNN": KNeighborsClassifier(n_neighbors=5),
+    "Logistic Regression": LogisticRegression(max_iter=1000),
+    "Random Forest": RandomForestClassifier(
+        n_estimators=100,
+        random_state=42
+    )
+}
+
+baseline_results = []
+
+for name, classifier in models.items():
+
+    print(f"\n--- Training {name} ---")
+
+    model = Pipeline([
+        ("preprocessing", clone(preprocessor)),
+        ("classifier", classifier)
+    ])
+
+    model.fit(X_train, y_train)
+
+    y_pred = model.predict(X_test)
+    y_prob = model.predict_proba(X_test)[:, 1]
+
+    accuracy = accuracy_score(y_test, y_pred)
+    precision = precision_score(y_test, y_pred, zero_division=0)
+    recall = recall_score(y_test, y_pred, zero_division=0)
+    f1 = f1_score(y_test, y_pred, zero_division=0)
+    roc_auc = roc_auc_score(y_test, y_prob)
+
+    baseline_results.append({
+        "Model": name,
+        "Accuracy": accuracy,
+        "Precision": precision,
+        "Recall": recall,
+        "F1 Score": f1,
+        "ROC AUC": roc_auc
+    })
+
+    print("Accuracy:", round(accuracy, 4))
+    print("Precision:", round(precision, 4))
+    print("Recall:", round(recall, 4))
+    print("F1 Score:", round(f1, 4))
+    print("ROC AUC:", round(roc_auc, 4))
+
+    print("\nConfusion Matrix:")
+    print(confusion_matrix(y_test, y_pred))
+
+    print("\nClassification Report:")
+    print(classification_report(y_test, y_pred, zero_division=0))
+
+
+# Compare baseline model performance
+results_df = pd.DataFrame(baseline_results)
+
+print("\n--- BASELINE MODEL COMPARISON ---")
+print(results_df.round(4).to_string(index=False))
+
+results_df.to_csv(
+    output_dir / "baseline_results.csv",
+    index=False
+)
+
+print("\nBaseline results saved successfully!")
+    
