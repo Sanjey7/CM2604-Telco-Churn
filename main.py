@@ -270,4 +270,130 @@ results_df.to_csv(
 )
 
 print("\nBaseline results saved successfully!")
-    
+
+
+
+
+
+
+
+
+# Stage 5 - Hyperparameter Tuning
+
+from sklearn.model_selection import GridSearchCV, StratifiedKFold
+import json
+
+param_grids = {
+    "KNN": {
+        "classifier__n_neighbors": [5, 11, 21],
+        "classifier__weights": ["uniform", "distance"],
+        "classifier__p": [1, 2]
+    },
+
+    "Logistic Regression": {
+        "classifier__C": [0.01, 0.1, 1, 10],
+        "classifier__class_weight": [None, "balanced"]
+    },
+
+    "Random Forest": {
+        "classifier__n_estimators": [100, 200],
+        "classifier__max_depth": [None, 10],
+        "classifier__min_samples_leaf": [1, 3],
+        "classifier__class_weight": [None, "balanced"]
+    }
+}
+
+cv = StratifiedKFold(
+    n_splits=5,
+    shuffle=True,
+    random_state=42
+)
+
+tuned_results = []
+best_parameters = {}
+
+for name, classifier in models.items():
+
+    print(f"\n--- Tuning {name} ---")
+
+    tuning_pipeline = Pipeline([
+        ("preprocessing", clone(preprocessor)),
+        ("classifier", clone(classifier))
+    ])
+
+    grid_search = GridSearchCV(
+        estimator=tuning_pipeline,
+        param_grid=param_grids[name],
+        scoring="f1",
+        cv=cv,
+        n_jobs=2,
+        refit=True
+    )
+
+    grid_search.fit(X_train, y_train)
+
+    best_model = grid_search.best_estimator_
+
+    print("\nBest Parameters:")
+    print(grid_search.best_params_)
+
+    print("Best Cross-Validation F1:",
+          round(grid_search.best_score_, 4))
+
+    y_pred = best_model.predict(X_test)
+    y_prob = best_model.predict_proba(X_test)[:, 1]
+
+    tuned_results.append({
+        "Model": name,
+        "Accuracy": accuracy_score(y_test, y_pred),
+        "Precision": precision_score(y_test, y_pred, zero_division=0),
+        "Recall": recall_score(y_test, y_pred, zero_division=0),
+        "F1 Score": f1_score(y_test, y_pred, zero_division=0),
+        "ROC AUC": roc_auc_score(y_test, y_prob),
+        "CV F1": grid_search.best_score_
+    })
+
+    best_parameters[name] = grid_search.best_params_
+
+    print("\nConfusion Matrix:")
+    print(confusion_matrix(y_test, y_pred))
+
+    print("\nClassification Report:")
+    print(classification_report(y_test, y_pred, zero_division=0))
+
+
+# Save tuned model comparison
+tuned_df = pd.DataFrame(tuned_results)
+
+print("\n--- TUNED MODEL COMPARISON ---")
+print(tuned_df.round(4).to_string(index=False))
+
+tuned_df.to_csv(
+    output_dir / "tuned_results.csv",
+    index=False
+)
+
+with open(output_dir / "best_parameters.json", "w") as file:
+    json.dump(best_parameters, file, indent=4)
+
+# Combine baseline and tuned results
+baseline_comparison = results_df.copy()
+baseline_comparison["Setting"] = "Baseline"
+
+tuned_comparison = tuned_df.drop(columns=["CV F1"]).copy()
+tuned_comparison["Setting"] = "Tuned"
+
+comparison_df = pd.concat(
+    [baseline_comparison, tuned_comparison],
+    ignore_index=True
+)
+
+comparison_df.to_csv(
+    output_dir / "model_comparison.csv",
+    index=False
+)
+
+print("\nBaseline vs Tuned Results:")
+print(comparison_df.round(4).to_string(index=False))
+
+print("\nHyperparameter tuning completed successfully!")
