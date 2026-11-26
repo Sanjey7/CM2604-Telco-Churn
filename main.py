@@ -3,14 +3,13 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-# Load the Telco Customer Churn dataset
 df = pd.read_csv("data/WA_Fn-UseC_-Telco-Customer-Churn.csv")
 
 # Display dataset size
 print("Dataset Shape:")
 print(df.shape)
 
-# Display first five records
+
 print("\nFirst 5 Customers:")
 print(df.head())
 
@@ -26,7 +25,8 @@ print(df.isnull().sum())
 print("\nChurn Distribution:")
 print(df["Churn"].value_counts())
 
-# Calculate percentage of customers who churned
+
+
 churn_rate = (df["Churn"] == "Yes").mean() * 100
 
 print("\nCustomer Churn Rate:")
@@ -35,9 +35,10 @@ print(round(churn_rate, 2), "%")
 
 
 
-# Create a folder to save EDA results
+# folder creating stuff to save EDA results
 output_dir = Path("outputs")
 output_dir.mkdir(exist_ok=True)
+
 
 # Graph 1: Customer Churn Distribution
 churn_counts = df["Churn"].value_counts()
@@ -53,6 +54,7 @@ plt.tight_layout()
 
 plt.savefig(output_dir / "churn_distribution.png")
 plt.show()
+
 
 
 # Graph 2: Customer Churn Rate by Contract Type
@@ -74,3 +76,109 @@ plt.tight_layout()
 
 plt.savefig(output_dir / "churn_by_contract.png")
 plt.show()
+
+
+
+
+
+# Stage 2 - Data Quality Checks
+
+print("\n--- DATA QUALITY CHECKS ---")
+
+# Check for duplicate customer IDs
+duplicates = df["customerID"].duplicated().sum()
+print("Duplicate Customer IDs:", duplicates)
+
+# Convert TotalCharges into numeric values
+# Invalid or blank values become NaN
+df["TotalCharges"] = pd.to_numeric(
+    df["TotalCharges"],
+    errors="coerce"
+)
+
+# Check missing values after conversion
+print("\nMissing Values After Conversion:")
+print(df.isnull().sum())
+
+# Display records with missing TotalCharges
+missing_total = df[df["TotalCharges"].isnull()]
+
+print("\nCustomers with Missing TotalCharges:")
+print(missing_total[["customerID", "tenure", "TotalCharges"]])
+
+
+
+# Handle missing TotalCharges for new customers
+df.loc[
+    (df["TotalCharges"].isna()) & (df["tenure"] == 0),
+    "TotalCharges"
+] = 0
+
+print("\nMissing Values After Cleaning:")
+print(df.isnull().sum())
+
+print("\nTotalCharges Data Type:")
+print(df["TotalCharges"].dtype)
+
+
+
+
+# Stage 3 - Prepare the dataset for machine learning
+
+from sklearn.model_selection import train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.impute import SimpleImputer
+
+# Separate input features and target
+X = df.drop(columns=["customerID", "Churn", "ChurnBinary"])
+y = df["Churn"].map({"No": 0, "Yes": 1})
+
+print("\nNumber of Input Features:", X.shape[1])
+print("Target Classes:", y.unique())
+
+# Identify numerical and categorical features
+numeric_features = X.select_dtypes(include="number").columns.tolist()
+categorical_features = X.select_dtypes(exclude="number").columns.tolist()
+
+print("\nNumerical Features:", numeric_features)
+print("\nCategorical Features:", categorical_features)
+
+# Split into training and testing datasets
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+# Prepare numerical features
+numeric_transformer = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler())
+])
+
+# Prepare categorical features
+categorical_transformer = Pipeline([
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
+
+# Combine preprocessing steps
+preprocessor = ColumnTransformer([
+    ("num", numeric_transformer, numeric_features),
+    ("cat", categorical_transformer, categorical_features)
+])
+
+print("\nTraining Dataset:", X_train.shape)
+print("Testing Dataset:", X_test.shape)
+print("\nTraining Churn Distribution:")
+print(y_train.value_counts())
+
+print("\nTesting Churn Distribution:")
+print(y_test.value_counts())
+
+print("\nPreprocessing pipeline prepared successfully!")
+
