@@ -544,3 +544,63 @@ plt.close()
 
 print("Recall comparison saved successfully!")
 print("\nStage 6 evaluation visualizations completed!")
+
+
+
+
+# Stage 7 - AI Ethics and Fairness Evaluation
+
+# Select the tuned model with the highest cross-validation F1.
+best_name = tuned_df.loc[tuned_df["CV F1"].idxmax(), "Model"]
+best_model = tuned_fitted_models[best_name]
+
+print("\n--- AI ETHICS AND FAIRNESS AUDIT ---")
+print("Model selected using CV F1:", best_name)
+
+# Predict churn for the test customers
+fairness_predictions = pd.Series(
+    best_model.predict(X_test),
+    index=X_test.index
+)
+
+fairness_results = []
+
+# Compare results across customer groups
+for attribute in ["gender", "SeniorCitizen"]:
+
+    for group in sorted(X_test[attribute].dropna().unique()):
+
+        mask = X_test[attribute] == group
+
+        actual = y_test.loc[mask]
+        predicted = fairness_predictions.loc[mask]
+
+        tn, fp, fn, tp = confusion_matrix(
+            actual, predicted, labels=[0, 1]
+        ).ravel()
+
+        recall = tp / (tp + fn) if tp + fn else float("nan")
+        false_positive_rate = (
+            fp / (fp + tn) if fp + tn else float("nan")
+        )
+
+        fairness_results.append({
+            "Attribute": attribute,
+            "Group": str(group),
+            "Customers": len(actual),
+            "Actual Churners": int(tp + fn),
+            "Recall": recall,
+            "False Positive Rate": false_positive_rate
+        })
+
+fairness_df = pd.DataFrame(fairness_results)
+
+print("\nFairness Evaluation Results:")
+print(fairness_df.round(4).to_string(index=False))
+
+fairness_df.to_csv(
+    output_dir / "fairness_audit.csv",
+    index=False
+)
+
+print("\nFairness audit saved successfully!")
