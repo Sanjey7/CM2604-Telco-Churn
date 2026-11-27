@@ -215,6 +215,7 @@ models = {
 }
 
 baseline_results = []
+baseline_fitted_models = {}
 
 for name, classifier in models.items():
 
@@ -226,6 +227,7 @@ for name, classifier in models.items():
     ])
 
     model.fit(X_train, y_train)
+    baseline_fitted_models[name] = model
 
     y_pred = model.predict(X_test)
     y_prob = model.predict_proba(X_test)[:, 1]
@@ -311,6 +313,7 @@ cv = StratifiedKFold(
 
 tuned_results = []
 best_parameters = {}
+tuned_fitted_models = {}
 
 for name, classifier in models.items():
 
@@ -333,6 +336,7 @@ for name, classifier in models.items():
     grid_search.fit(X_train, y_train)
 
     best_model = grid_search.best_estimator_
+    tuned_fitted_models[name] = best_model
 
     print("\nBest Parameters:")
     print(grid_search.best_params_)
@@ -397,3 +401,146 @@ print("\nBaseline vs Tuned Results:")
 print(comparison_df.round(4).to_string(index=False))
 
 print("\nHyperparameter tuning completed successfully!")
+
+
+
+
+# Stage 6 - Model Evaluation Visualizations
+
+from sklearn.metrics import ConfusionMatrixDisplay, RocCurveDisplay
+
+all_fitted_models = {
+    "Baseline": baseline_fitted_models,
+    "Tuned": tuned_fitted_models
+}
+
+# Generate confusion matrices for all 6 model settings
+for setting, fitted_models in all_fitted_models.items():
+
+    for name, trained_model in fitted_models.items():
+
+        fig, ax = plt.subplots(figsize=(6, 5))
+
+        ConfusionMatrixDisplay.from_estimator(
+            trained_model,
+            X_test,
+            y_test,
+            labels=[0, 1],
+            display_labels=["Stayed", "Churned"],
+            cmap="Blues",
+            values_format="d",
+            colorbar=False,
+            ax=ax
+        )
+
+        ax.set_title(f"{name} - {setting} Confusion Matrix")
+        fig.tight_layout()
+
+        filename = (
+            f"confusion_{name.lower().replace(' ', '_')}"
+            f"_{setting.lower()}.png"
+        )
+
+        fig.savefig(output_dir / filename, dpi=150)
+        plt.close(fig)
+
+print("\nAll confusion matrices saved successfully!")
+
+
+# ROC curves for baseline and tuned models
+fig, ax = plt.subplots(figsize=(9, 7))
+
+for setting, fitted_models in all_fitted_models.items():
+
+    for name, trained_model in fitted_models.items():
+
+        RocCurveDisplay.from_estimator(
+            trained_model,
+            X_test,
+            y_test,
+            ax=ax,
+            name=f"{name} ({setting})"
+        )
+
+ax.plot(
+    [0, 1], [0, 1],
+    "k--",
+    label="Random guessing"
+)
+
+ax.set_title("ROC Curves - Baseline vs Tuned Models")
+ax.grid(alpha=0.3)
+ax.legend(loc="lower right", fontsize=8)
+
+fig.tight_layout()
+fig.savefig(output_dir / "roc_comparison.png", dpi=150)
+plt.close(fig)
+
+print("ROC comparison saved successfully!")
+
+
+# Compare baseline and tuned F1 scores
+f1_comparison = comparison_df.pivot(
+    index="Model",
+    columns="Setting",
+    values="F1 Score"
+)
+
+f1_comparison = f1_comparison.reindex(
+    list(models.keys())
+)
+
+f1_comparison = f1_comparison[["Baseline", "Tuned"]]
+
+ax = f1_comparison.plot(
+    kind="bar",
+    figsize=(9, 5),
+    color=["steelblue", "seagreen"]
+)
+
+ax.set_title("Baseline vs Tuned - F1 Score")
+ax.set_xlabel("Machine Learning Model")
+ax.set_ylabel("F1 Score")
+ax.set_ylim(0, 1)
+ax.tick_params(axis="x", rotation=0)
+ax.grid(axis="y", alpha=0.3)
+
+plt.tight_layout()
+plt.savefig(output_dir / "f1_comparison.png", dpi=150)
+plt.close()
+
+print("F1 score comparison saved successfully!")
+
+
+# Compare baseline and tuned recall
+recall_comparison = comparison_df.pivot(
+    index="Model",
+    columns="Setting",
+    values="Recall"
+)
+
+recall_comparison = recall_comparison.reindex(
+    list(models.keys())
+)
+
+recall_comparison = recall_comparison[["Baseline", "Tuned"]]
+
+ax = recall_comparison.plot(
+    kind="bar",
+    figsize=(9, 5),
+    color=["steelblue", "seagreen"]
+)
+
+ax.set_title("Baseline vs Tuned - Recall")
+ax.set_xlabel("Machine Learning Model")
+ax.set_ylabel("Recall")
+ax.set_ylim(0, 1)
+ax.tick_params(axis="x", rotation=0)
+ax.grid(axis="y", alpha=0.3)
+
+plt.tight_layout()
+plt.savefig(output_dir / "recall_comparison.png", dpi=150)
+plt.close()
+
+print("Recall comparison saved successfully!")
+print("\nStage 6 evaluation visualizations completed!")
